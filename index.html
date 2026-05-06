@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+
+<title>Mobile UI Prototyper</title>
+
+<script src="https://cdn.jsdelivr.net/npm/interactjs/dist/interact.min.js"></script>
+
+<style>
+body {
+  margin:0;
+  font-family:sans-serif;
+  background:#111;
+  color:white;
+  overflow:hidden;
+}
+
+/* TOP BAR */
+.toolbar {
+  position:fixed;
+  top:0;
+  width:100%;
+  background:#222;
+  display:flex;
+  flex-wrap:wrap;
+  padding:5px;
+  gap:5px;
+  z-index:10;
+}
+
+button, select, input {
+  padding:6px;
+  border:none;
+  border-radius:6px;
+}
+
+/* CANVAS */
+#canvas {
+  position:absolute;
+  top:70px;
+  left:50%;
+  transform:translateX(-50%);
+  width:375px;
+  height:812px;
+  background:white;
+  border-radius:30px;
+  overflow:hidden;
+  box-shadow:0 10px 40px rgba(0,0,0,0.6);
+}
+
+/* ELEMENT */
+.box {
+  position:absolute;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:#000;
+  font-size:12px;
+  border-radius:10px;
+  user-select:none;
+}
+
+/* SELECTED */
+.selected {
+  outline:2px dashed red;
+}
+
+/* SCROLL LIST */
+.scroll {
+  overflow-y:auto;
+}
+
+/* ICON */
+.icon {
+  position:absolute;
+  font-size:18px;
+  pointer-events:none;
+}
+</style>
+</head>
+
+<body>
+
+<div class="toolbar">
+  <button onclick="setMode('place')">Placement</button>
+  <button onclick="setMode('logic')">Logique</button>
+  <button onclick="setMode('prefab')">Préfab</button>
+  <button onclick="setMode('design')">Design</button>
+
+  <input type="color" id="colorPicker" onchange="updateColor(this.value)">
+  <input type="text" placeholder="Texte" oninput="updateText(this.value)">
+
+  <select onchange="setIcon(this.value)">
+    <option value="">Icône</option>
+    <option value="🔘">Bouton</option>
+    <option value="📋">Menu</option>
+    <option value="🪟">Popup</option>
+  </select>
+
+  <button onclick="addSearch()">Search</button>
+  <button onclick="addList()">Liste</button>
+
+  <button onclick="applyTheme('dark')">Dark</button>
+  <button onclick="applyTheme('glass')">Glass</button>
+
+  <button onclick="pushToCloud()">Push</button>
+  <button onclick="pullFromCloud()">Pull</button>
+
+  <button onclick="exportHTML()">Export</button>
+</div>
+
+<div id="canvas"></div>
+
+<script>
+// STATE
+let elements = [];
+let selectedId = null;
+let mode = "place";
+
+// SUPABASE CONFIG
+const SUPABASE_URL = "https://YOUR_URL.supabase.co";
+const SUPABASE_KEY = "YOUR_KEY";
+
+// UTILS
+function uid(){ return Date.now()+Math.random(); }
+
+// RENDER
+function render(){
+  canvas.innerHTML="";
+  elements.forEach(el=>{
+    const div = document.createElement("div");
+    div.className="box"+(el.id===selectedId?" selected":"");
+    div.style.left=el.x+"px";
+    div.style.top=el.y+"px";
+    div.style.width=el.w+"px";
+    div.style.height=el.h+"px";
+    div.style.background=el.color;
+    div.innerText=el.text || "";
+
+    if(el.scroll) div.classList.add("scroll");
+
+    // icon
+    if(el.icon){
+      const ic=document.createElement("div");
+      ic.className="icon";
+      ic.innerText=el.icon;
+      div.appendChild(ic);
+    }
+
+    div.onclick=(e)=>{
+      e.stopPropagation();
+      selectedId=el.id;
+      render();
+    };
+
+    canvas.appendChild(div);
+
+    interact(div)
+      .draggable({
+        listeners:{
+          move(event){
+            el.x+=event.dx;
+            el.y+=event.dy;
+            render();
+          }
+        }
+      })
+      .resizable({
+        edges:{left:true,right:true,top:true,bottom:true},
+        listeners:{
+          move(event){
+            el.w=event.rect.width;
+            el.h=event.rect.height;
+            el.x+=event.deltaRect.left;
+            el.y+=event.deltaRect.top;
+            render();
+          }
+        }
+      });
+  });
+}
+
+// ADD BOX
+canvas.onclick=()=>{
+  if(mode!=="place") return;
+  elements.push({
+    id:uid(),
+    x:50,y:50,w:100,h:80,
+    color:"#ddd",
+    text:""
+  });
+  render();
+};
+
+// MODE
+function setMode(m){ mode=m; }
+
+// UPDATE
+function updateColor(c){
+  const el = elements.find(e=>e.id===selectedId);
+  if(el){ el.color=c; render(); }
+}
+
+function updateText(t){
+  const el = elements.find(e=>e.id===selectedId);
+  if(el){ el.text=t; render(); }
+}
+
+function setIcon(icon){
+  const el = elements.find(e=>e.id===selectedId);
+  if(el){ el.icon=icon; render(); }
+}
+
+// PREFABS
+function addSearch(){
+  elements.push({
+    id:uid(),
+    x:20,y:20,w:300,h:40,
+    color:"#eee",
+    text:"Search",
+    icon:"🔍"
+  });
+  render();
+}
+
+function addList(){
+  let id=uid();
+  elements.push({
+    id,
+    x:20,y:80,w:300,h:300,
+    color:"#fafafa",
+    scroll:true,
+    text:"Item 1\nItem 2\nItem 3\nItem 4\nItem 5"
+  });
+  render();
+}
+
+// THEMES
+function applyTheme(t){
+  if(t==="dark"){
+    canvas.style.background="#222";
+  }
+  if(t==="glass"){
+    canvas.style.background="rgba(255,255,255,0.2)";
+    canvas.style.backdropFilter="blur(10px)";
+  }
+}
+
+// SUPABASE
+async function pushToCloud(){
+  await fetch(SUPABASE_URL+"/rest/v1/projects",{
+    method:"POST",
+    headers:{
+      "apikey":SUPABASE_KEY,
+      "Authorization":"Bearer "+SUPABASE_KEY,
+      "Content-Type":"application/json"
+    },
+    body:JSON.stringify({data:elements})
+  });
+  alert("Saved");
+}
+
+async function pullFromCloud(){
+  let res = await fetch(SUPABASE_URL+"/rest/v1/projects?select=*&order=id.desc&limit=1",{
+    headers:{
+      "apikey":SUPABASE_KEY,
+      "Authorization":"Bearer "+SUPABASE_KEY
+    }
+  });
+  let data = await res.json();
+  if(data.length){
+    elements = data[0].data;
+    render();
+  }
+}
+
+// EXPORT
+function exportHTML(){
+  let html = `
+  <html><body style="margin:0;">
+  <div style="position:relative;width:375px;height:812px;">
+  ${elements.map(el=>`
+    <div style="
+      position:absolute;
+      left:${el.x}px;
+      top:${el.y}px;
+      width:${el.w}px;
+      height:${el.h}px;
+      background:${el.color};
+      border-radius:10px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+    ">
+    ${el.text||""} ${el.icon||""}
+    </div>
+  `).join("")}
+  </div></body></html>
+  `;
+
+  let blob = new Blob([html], {type:"text/html"});
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download="prototype.html";
+  a.click();
+}
+
+// INIT
+render();
+</script>
+
+</body>
+</html>
